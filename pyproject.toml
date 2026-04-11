@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "api-forger"
+version = "0.1.0"
+description = "A powerful CLI tool that generates production-ready Django REST Framework project structures in a single command."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "Pratyanj"},
+]
+keywords = ["django", "drf", "cli", "project-generator", "rest-api", "microservices", "scaffolding"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Framework :: Django",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Code Generators",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+]
+dependencies = [
+    "click>=8.1.0",
+    "jinja2>=3.1.0",
+    "rich>=13.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+    "ruff>=0.4.0",
+]
+
+[project.scripts]
+api-forger = "api_forge.cli:cli"
+
+[project.urls]
+Homepage = "https://github.com/pratyanj/api-forger"
+Repository = "https://github.com/pratyanj/api-forger"
+Issues = "https://github.com/pratyanj/api-forger/issues"
+
+[tool.setuptools.packages.find]
+include = ["api_forge*"]
+
+[tool.setuptools.package-data]
+api_forge = ["templates/**/*.jinja2", "templates/**/*.j2"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+

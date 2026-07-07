@@ -368,6 +368,159 @@ def list_models():
     console.print()
 
 
+# ── Add Feature Command ──────────────────────────────────────────
+
+@cli.command("add-feature")
+@click.argument("features", nargs=-1, required=True)
+@click.option(
+    "--project-dir", "-p",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True, resolve_path=True),
+    default=".",
+    show_default=True,
+    help="Path to the existing project directory.",
+)
+@click.option(
+    "--models",
+    default=None,
+    help="Comma-separated model template names to add (e.g., --models user_profile,product).",
+)
+def add_feature(features: tuple[str, ...], project_dir: str, models: str | None):
+    """
+    Add features to an existing API Forger project.
+
+    FEATURES are one or more feature names to inject.
+
+    \b
+    Available features:
+      docker           Dockerfile + docker-compose.yml
+      celery           Celery background tasks + Redis broker
+      swagger          Swagger/OpenAPI docs (drf-spectacular)
+      github-actions   GitHub Actions CI workflow
+      redis            Redis caching (django-redis)
+      makefile         Dev automation Makefile
+      deploy-heroku    Heroku deployment configs
+      deploy-railway   Railway deployment configs
+      deploy-render    Render deployment configs
+
+    \b
+    Examples:
+      api-forger add-feature docker celery swagger
+      api-forger add-feature deploy-heroku --project-dir ./myshop
+      api-forger add-feature docker --models user_profile,product
+    """
+    from api_forge.features.injector import (
+        FeatureInjector,
+        INJECTABLE_FEATURES,
+        DEPLOY_FEATURES,
+    )
+
+    print_banner()
+
+    project_path = Path(project_dir)
+    injector = FeatureInjector(project_path)
+
+    # Validate project
+    if not injector.detector.is_valid_project:
+        print_error(
+            f"'{project_path}' does not appear to be a Django project.\n"
+            "  Expected manage.py and config/ directory."
+        )
+        raise SystemExit(1)
+
+    print_info(f"Detected project at: {project_path}")
+    info = injector.detector.info
+    if info["existing_apps"]:
+        print_info(f"Existing apps: {', '.join(info['existing_apps'])}")
+    console.print()
+
+    # Process each feature
+    applied = 0
+    for feature_name in features:
+        feature_name = feature_name.lower().strip()
+
+        if feature_name in INJECTABLE_FEATURES:
+            method_name = INJECTABLE_FEATURES[feature_name]["method"]
+            method = getattr(injector, method_name)
+            if method():
+                applied += 1
+
+        elif feature_name in DEPLOY_FEATURES:
+            platform = DEPLOY_FEATURES[feature_name]
+            if injector.add_deployment(platform):
+                applied += 1
+
+        else:
+            print_warning(
+                f"Unknown feature: '{feature_name}'. "
+                f"Available: {', '.join(list(INJECTABLE_FEATURES) + list(DEPLOY_FEATURES))}"
+            )
+
+    # Model templates
+    if models:
+        template_names = [m.strip() for m in models.split(",") if m.strip()]
+        if injector.add_model_templates(template_names):
+            applied += 1
+
+    # Summary
+    console.print()
+    if applied > 0:
+        from api_forge.utils.console import BRAND_SUCCESS
+        console.print(
+            f"  [bold {BRAND_SUCCESS}]✓ {applied} feature(s) added successfully![/]"
+        )
+    else:
+        print_info("No new features were added (already present or skipped).")
+    console.print()
+
+
+# ── List Plugins Command ─────────────────────────────────────────
+
+@cli.command("list-plugins")
+def list_plugins():
+    """Show installed community plugins."""
+    from rich.table import Table
+    from rich import box
+    from api_forge.plugins import get_plugin_manager
+
+    print_banner()
+
+    manager = get_plugin_manager()
+    all_plugins = manager.get_all_discovered()
+
+    if not all_plugins:
+        console.print(
+            "  [dim]No plugins installed.[/]\n"
+            "  [dim]Plugins extend API Forger with custom generators, features, and model templates.[/]\n"
+            "  [dim]Install plugins via pip and they'll be auto-discovered.[/]\n",
+        )
+        console.print(
+            "  [dim]Plugin entry point groups:[/]\n"
+            "  [dim]  • api_forger.generators    — Custom architecture generators[/]\n"
+            "  [dim]  • api_forger.features      — Custom feature injectors[/]\n"
+            "  [dim]  • api_forger.model_templates — Custom domain model templates[/]\n",
+        )
+        return
+
+    table = Table(
+        title="Installed Plugins",
+        box=box.ROUNDED,
+        border_style="#6B7280",
+        title_style="bold #7C3AED",
+        padding=(0, 2),
+    )
+    table.add_column("Name", style="bold #06B6D4", min_width=20)
+    table.add_column("Group", style="white", min_width=30)
+    table.add_column("Module", style="italic #6B7280", min_width=30)
+
+    for plugin in all_plugins:
+        group_label = plugin.group.replace("api_forger.", "")
+        table.add_row(plugin.name, group_label, plugin.module)
+
+    console.print()
+    console.print(table, justify="center")
+    console.print()
+
+
 # ── Entry Point ──────────────────────────────────────────────────
 
 if __name__ == "__main__":

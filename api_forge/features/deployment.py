@@ -322,4 +322,4 @@ python manage.py migrate
                 with open(req_file, "a") as f:
                     f.write("\n# Deployment\n" + "\n".join(additions) + "\n")
                 for pkg in additions:
-                    self.tracker.add_modified_file(str(req_file))
+                    self.tracker.add_file(str(req_file))

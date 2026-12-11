@@ -43,7 +43,7 @@
 - conftest.py (57L): tmp_output_dir:13; default_config:24; jwt_config:33; full_config:44
 - smoke_test_add_feature.py (78L)
 - test_add_feature.py (197L): generated_project:17; TestProjectDetector; TestFeatureInjector; TestPluginSystem; TestAddFeatureCLI
-- test_cli.py (62L): TestCLIHelp; TestCreateProject
+- test_cli.py (64L): TestCLIHelp; TestCreateProject
 - test_modular_monolith.py (219L): TestModularMonolithConfig; TestModularMonolithGeneration; TestModularMonolithFeatureInjectionAndCLI
 - test_naming.py (113L): TestToSnakeCase; TestToPascalCase; TestToCamelCase; TestToTitleCase; TestSanitizeName; TestPluralize; TestSingularize
 - test_phase4.py (300L): TestCustomApps; TestModelTemplates; TestDeployment; TestMakefile; TestConfigSummary; TestNewCLICommands

@@ -26,7 +26,7 @@ from api_forge.sdk import (
 )
 from api_forge.validators import ValidationError
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __app_name__ = "api-forger"
 
 __all__ = [

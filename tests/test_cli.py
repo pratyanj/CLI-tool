@@ -16,10 +16,12 @@ class TestCLIHelp:
         assert "API Forger" in result.output
 
     def test_version(self):
+        from api_forge import __version__
+
         runner = CliRunner()
         result = runner.invoke(cli, ["--version"])
         assert result.exit_code == 0
-        assert "0.1.0" in result.output
+        assert __version__ in result.output
 
     def test_create_project_help(self):
         runner = CliRunner()

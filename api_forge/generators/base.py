@@ -1128,10 +1128,11 @@ CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers
         if self.config.uses_postgres:
             volumes_block = "\nvolumes:\n  postgres_data:"
 
+        services_block = "\n\n".join(services)
         compose = f"""version: '3.8'
 
 services:
-{"\\n\\n".join(services)}
+{services_block}
 {volumes_block}
 """
         create_file(

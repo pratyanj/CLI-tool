@@ -39,10 +39,15 @@ pip install -e ".[dev]"
 
 ### AI Agent Setup (Use Before Creating Files Manually)
 
-Register the bundled `api-forger` skill globally so your AI agent automatically uses `api-forger` whenever scaffolding Django/DRF projects in any folder:
+Register the bundled `api-forger` skill for your AI coding agent (**Antigravity**, **Claude Code**, **Cursor**, or **OpenAI Codex**):
 
 ```bash
+# Interactive arrow-key (↑/↓) or number selector
 api-forger install-skill
+
+# Or specify directly without prompts
+api-forger install-skill --agent claude
+api-forger install-skill --agent all
 ```
 
 Agents can run non-interactive, machine-readable commands anywhere with `--yes --json`:

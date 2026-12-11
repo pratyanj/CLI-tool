@@ -16,7 +16,7 @@
 <!-- AST_INDEX_START -->
 ### `api_forge/` Symbol Index
 
-- cli.py (615L): cli:50; create_project:132; list_templates:342; list_models:379; add_feature:432; list_plugins:543; install_skill:597
+- cli.py (657L): cli:50; create_project:132; list_templates:342; list_models:379; add_feature:432; list_plugins:543; SKILL_AGENT_PATHS:590; install_skill:611
 - config.py (256L): ArchitectureType:17; TemplateStyle:25; AuthType:33; DatabaseType:41; _generate_secret_key:48; ProjectConfig:57[project_dir:110,is_microservices:115,is_drf:119,is_modular_monolith:123,uses_postgres:127,uses_jwt:131,uses_session_auth:135,default_apps:139,get_requirements:150,get_split_requirements:197,summary_dict:224]
 - features/deployment.py (336L): DeploymentGenerator:19[generate:27,_generate_heroku:40,_write_heroku_settings:125,_generate_railway:155,_generate_render:207,_ensure_deploy_requirements:318]
 - features/injector.py (537L): ProjectDetector:22[info:38,is_valid_project:44,_detect:47]; FeatureInjector:109[changes:127,_log_change:130,_log_skip:134,_resolve_requirements_file:139,_add_to_requirements:147,_add_to_installed_apps:168,add_docker:198,add_celery:267,add_swagger:309,add_github_actions:339,add_redis:399,add_deployment:412,add_makefile:445,add_model_templates:474]; INJECTABLE_FEATURES:506; DEPLOY_FEATURES:533
@@ -33,7 +33,7 @@
 - interactive.py (334L): run_interactive_wizard:31; _ask_*prompts:90-334
 - plugins.py (175L): EP_GENERATORS:33; EP_FEATURES:34; EP_MODEL_TEMPLATES:35; PluginInfo:42; PluginManager:56[discover:73,get_generators:101,get_features:106,get_model_templates:111,load_plugin:116,get_all_discovered:142,has_plugins:151,summary:156]; get_plugin_manager:170
 - sdk.py (268L): GenerationResult:76[to_dict:88]; FeatureInjectionResult:103[to_dict:112]; list_templates:123; list_models:128; create_project:135; add_features:211
-- utils/console.py (222L): quiet_console:24
+- utils/console.py (333L): quiet_console:27; select_option:268
 - utils/file_ops.py (213L): TEMPLATES_DIR:21; get_template_env:24; FileTracker:46[total_files:61,add_file:64,add_dir:67,get_relative_paths:70]; create_directory:83; create_file:113; render_template:155; remove_directory:192; ensure_init_file:201
 - utils/naming.py (183L): to_snake_case:14; to_pascal_case:37; to_camel_case:52; to_title_case:66; sanitize_name:79; to_app_label:118; to_class_name:132; pluralize:143; singularize:164
 - validators.py (301L): WINDOWS_MAX_PATH:44; ValidationError:47; ValidationResult:56[add_error:63,add_warning:66,is_valid:70,raise_if_invalid:73]; validate_project_name:82; validate_service_name:143; validate_output_directory:170; validate_config:208; apply_auto_corrections:286
@@ -47,6 +47,6 @@
 - test_modular_monolith.py (219L): TestModularMonolithConfig; TestModularMonolithGeneration; TestModularMonolithFeatureInjectionAndCLI
 - test_naming.py (113L): TestToSnakeCase; TestToPascalCase; TestToCamelCase; TestToTitleCase; TestSanitizeName; TestPluralize; TestSingularize
 - test_phase4.py (300L): TestCustomApps; TestModelTemplates; TestDeployment; TestMakefile; TestConfigSummary; TestNewCLICommands
-- test_sdk_and_global_cli.py (103L): TestPythonLibrarySDK; TestAgentFriendlyCLI
+- test_sdk_and_global_cli.py (128L): TestPythonLibrarySDK; TestAgentFriendlyCLI
 - test_validators.py (148L): TestProjectNameValidation; TestServiceNameValidation; TestConfigValidation; TestAutoCorrections
 <!-- AST_INDEX_END -->

@@ -8,8 +8,11 @@ banners, progress indicators, panels, and styled messages.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import sys
 
+import click
 from rich.console import Console
+from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -220,3 +223,111 @@ def print_completion_message(project_name: str, files_count: int):
             padding=(1, 2),
         )
     )
+
+
+def _read_nav_key() -> str:
+    """Read a single navigation key across Windows and Unix terminals."""
+    if sys.platform == "win32":
+        import msvcrt
+
+        ch = msvcrt.getwch()
+        if ch in ("\x00", "\xe0"):
+            code = msvcrt.getwch()
+            return {"H": "UP", "P": "DOWN"}.get(code, "")
+        if ch == "\x1b":
+            return "ESC"
+        if ch in ("\r", "\n"):
+            return "ENTER"
+        if ch == "\x03":
+            raise KeyboardInterrupt
+        return ch
+
+    import termios
+    import tty
+
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setraw(fd)
+        ch = sys.stdin.read(1)
+        if ch == "\x1b":
+            nxt = sys.stdin.read(1)
+            if nxt == "[":
+                code = sys.stdin.read(1)
+                return {"A": "UP", "B": "DOWN"}.get(code, "")
+            return "ESC"
+        if ch in ("\r", "\n"):
+            return "ENTER"
+        if ch == "\x03":
+            raise KeyboardInterrupt
+        return ch
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def select_option(title: str, options: list[tuple[str, str, str]]) -> str | None:
+    """
+    Interactive single-select menu supporting Up/Down arrows, number keys, or text input.
+
+    Args:
+        title: Menu header text.
+        options: List of (key, label, description) tuples.
+
+    Returns:
+        Selected key, or None if cancelled.
+    """
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        console.print(f"\n  [bold {BRAND_PRIMARY}]{title}[/]\n")
+        for idx, (key, label, desc) in enumerate(options, 1):
+            console.print(f"    [{BRAND_SECONDARY}]{idx}.[/] [bold white]{label}[/] [{BRAND_DIM}]({desc})[/]")
+        console.print()
+        choice = click.prompt("  Select option (number or name)", default="1").strip().lower()
+        if choice.isdigit():
+            idx = int(choice) - 1
+            if 0 <= idx < len(options):
+                return options[idx][0]
+        for key, label, _ in options:
+            if choice in (key.lower(), label.lower()):
+                return key
+        return None
+
+    selected = 0
+
+    def render_menu() -> Panel:
+        lines: list[str] = []
+        for idx, (_, label, desc) in enumerate(options):
+            num = f"{idx + 1}."
+            if idx == selected:
+                lines.append(
+                    f"  [bold {BRAND_SECONDARY}]❯ {num}[/] [bold white]{label}[/]  [{BRAND_DIM}]{desc}[/]"
+                )
+            else:
+                lines.append(f"    [{BRAND_DIM}]{num}[/] [white]{label}[/]  [{BRAND_DIM}]{desc}[/]")
+        lines.append("")
+        lines.append(f"  [{BRAND_DIM}]↑/↓ Move • 1-{len(options)} Quick pick • Enter Confirm • q Cancel[/]")
+        return Panel(
+            Text.from_markup("\n".join(lines)),
+            title=f"[bold {BRAND_PRIMARY}]{title}[/]",
+            border_style=BRAND_PRIMARY,
+            box=box.ROUNDED,
+            padding=(1, 2),
+        )
+
+    console.print()
+    with Live(render_menu(), console=console, refresh_per_second=20, transient=True) as live:
+        while True:
+            key = _read_nav_key()
+            if key in ("UP", "k", "K"):
+                selected = (selected - 1) % len(options)
+                live.update(render_menu())
+            elif key in ("DOWN", "j", "J"):
+                selected = (selected + 1) % len(options)
+                live.update(render_menu())
+            elif key == "ENTER":
+                return options[selected][0]
+            elif key in ("ESC", "q", "Q"):
+                return None
+            elif key.isdigit():
+                idx = int(key) - 1
+                if 0 <= idx < len(options):
+                    return options[idx][0]

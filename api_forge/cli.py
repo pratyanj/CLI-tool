@@ -587,26 +587,68 @@ def list_plugins():
 
 # ── Install Agent Skill Command ──────────────────────────────────
 
+SKILL_AGENT_PATHS = {
+    "antigravity": ("Antigravity", Path.home() / ".gemini" / "config" / "skills"),
+    "claude": ("Claude Code", Path.home() / ".claude" / "skills"),
+    "cursor": ("Cursor", Path.home() / ".cursor" / "skills"),
+    "codex": ("OpenAI Codex", Path.home() / ".codex" / "skills"),
+}
+
+
 @cli.command("install-skill")
 @click.option(
-    "--target",
+    "--agent", "-a",
+    type=click.Choice(["antigravity", "claude", "cursor", "codex", "all"], case_sensitive=False),
+    default=None,
+    help="Target AI coding agent (skips interactive menu).",
+)
+@click.option(
+    "--target", "-t",
     type=click.Path(file_okay=False, dir_okay=True, resolve_path=True),
     default=None,
-    help="Target skills root directory (defaults to ~/.gemini/config/skills).",
+    help="Custom target skills root directory.",
 )
-def install_skill(target: str | None):
-    """Install the bundled api-forger AI agent skill globally on this PC."""
+def install_skill(agent: str | None, target: str | None):
+    """Install the bundled api-forger skill for Antigravity, Claude Code, Cursor, or Codex."""
+    from api_forge.utils.console import select_option
+
     source = Path(__file__).resolve().parent / "skills" / "api-forger" / "SKILL.md"
     if not source.is_file():
         print_error(f"Bundled skill not found at {source}")
         raise SystemExit(1)
 
-    skills_root = Path(target) if target else (Path.home() / ".gemini" / "config" / "skills")
-    dest_dir = skills_root / "api-forger"
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest_file = dest_dir / "SKILL.md"
-    shutil.copy2(source, dest_file)
-    print_success(f"Installed api-forger agent skill to: {dest_file}")
+    if target:
+        destinations = [("Custom", Path(target))]
+    else:
+        selected_agent = agent.lower() if agent else None
+        if not selected_agent:
+            print_banner()
+            menu_options = [
+                (k, name, str(path))
+                for k, (name, path) in SKILL_AGENT_PATHS.items()
+            ]
+            menu_options.append(("all", "All supported agents", "Antigravity, Claude Code, Cursor & Codex"))
+            menu_options.append(("custom", "Custom directory", "Enter a custom skills path"))
+
+            selected_agent = select_option("Select AI Agent to Install Skill", menu_options)
+            if not selected_agent:
+                print_info("Cancelled.")
+                return
+
+        if selected_agent == "custom":
+            custom_path = click.prompt("  Enter target skills directory", type=str).strip()
+            destinations = [("Custom", Path(custom_path).expanduser().resolve())]
+        elif selected_agent == "all":
+            destinations = list(SKILL_AGENT_PATHS.values())
+        else:
+            destinations = [SKILL_AGENT_PATHS[selected_agent]]
+
+    for agent_label, skills_root in destinations:
+        dest_dir = skills_root / "api-forger"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_file = dest_dir / "SKILL.md"
+        shutil.copy2(source, dest_file)
+        print_success(f"Installed api-forger skill for {agent_label}: {dest_file}")
 
 
 # ── Entry Point ──────────────────────────────────────────────────

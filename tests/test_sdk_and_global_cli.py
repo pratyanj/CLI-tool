@@ -101,3 +101,28 @@ class TestAgentFriendlyCLI:
         installed = tmp_path / "api-forger" / "SKILL.md"
         assert installed.is_file()
         assert "api-forger" in installed.read_text(encoding="utf-8")
+
+    def test_install_skill_agent_and_interactive_selection(self, tmp_path, monkeypatch):
+        from api_forge import cli as cli_mod
+
+        fake_paths = {
+            "antigravity": ("Antigravity", tmp_path / "antigravity"),
+            "claude": ("Claude Code", tmp_path / "claude"),
+            "cursor": ("Cursor", tmp_path / "cursor"),
+            "codex": ("OpenAI Codex", tmp_path / "codex"),
+        }
+        monkeypatch.setattr(cli_mod, "SKILL_AGENT_PATHS", fake_paths)
+
+        runner = CliRunner()
+        res_claude = runner.invoke(cli, ["install-skill", "--agent", "claude"])
+        assert res_claude.exit_code == 0, res_claude.output
+        assert (tmp_path / "claude" / "api-forger" / "SKILL.md").is_file()
+
+        res_prompt = runner.invoke(cli, ["install-skill"], input="3\n")
+        assert res_prompt.exit_code == 0, res_prompt.output
+        assert (tmp_path / "cursor" / "api-forger" / "SKILL.md").is_file()
+
+        res_all = runner.invoke(cli, ["install-skill", "--agent", "all"])
+        assert res_all.exit_code == 0, res_all.output
+        for _, root in fake_paths.values():
+            assert (root / "api-forger" / "SKILL.md").is_file()

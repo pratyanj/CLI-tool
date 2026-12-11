@@ -159,3 +159,25 @@ def pluralize(name: str) -> str:
     if name.endswith("y") and len(name) > 1 and name[-2] not in "aeiou":
         return f"{name[:-1]}ies"
     return f"{name}s"
+
+
+def singularize(name: str) -> str:
+    """
+    Simple English singularization for module file naming.
+
+    Examples:
+        'users'          -> 'user'
+        'categories'     -> 'category'
+        'addresses'      -> 'address'
+        'authentication' -> 'authentication'
+    """
+    if not name or len(name) <= 2:
+        return name
+
+    if name.endswith("ies") and len(name) > 4:
+        return f"{name[:-3]}y"
+    if name.endswith(("ses", "xes", "zes", "shes", "ches")) and len(name) > 4:
+        return name[:-2]
+    if name.endswith("s") and not name.endswith(("ss", "us", "is")):
+        return name[:-1]
+    return name

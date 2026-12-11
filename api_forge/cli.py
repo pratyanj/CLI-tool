@@ -8,6 +8,8 @@ to the appropriate generator.
 
 from __future__ import annotations
 
+import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -32,6 +34,7 @@ from api_forge.utils.console import (
     print_quickstart_panel,
     print_success,
     print_warning,
+    quiet_console,
 )
 from api_forge.validators import (
     ValidationError,
@@ -62,17 +65,17 @@ def cli():
 @click.argument("name", required=False, default=None)
 @click.option(
     "--type", "arch_type",
-    type=click.Choice(["drf", "microservices"], case_sensitive=False),
+    type=click.Choice(["drf", "modular-monolith", "microservices"], case_sensitive=False),
     default="drf",
     show_default=True,
-    help="Architecture type: standard DRF or microservices.",
+    help="Architecture type: standard DRF, modular monolith, or microservices.",
 )
 @click.option(
     "--template",
     type=click.Choice(["simple", "layered", "feature-based"], case_sensitive=False),
     default="layered",
     show_default=True,
-    help="DRF template style (ignored for microservices).",
+    help="DRF template style (used with --type drf).",
 )
 @click.option(
     "--auth",
@@ -124,6 +127,8 @@ def cli():
 @click.option("--dry-run", is_flag=True, default=False, help="Show what would be generated without creating any files.")
 @click.option("--verbose", "-v", is_flag=True, default=False, help="Show detailed output for every file created.")
 @click.option("--interactive", "-i", is_flag=True, default=False, help="Launch interactive setup wizard.")
+@click.option("--yes", "-y", is_flag=True, default=False, help="Skip confirmation prompt (for scripts/agents).")
+@click.option("--json", "json_output", is_flag=True, default=False, help="Output structured JSON result (implies --yes).")
 def create_project(
     name: str | None,
     arch_type: str,
@@ -146,6 +151,8 @@ def create_project(
     dry_run: bool,
     verbose: bool,
     interactive: bool,
+    yes: bool,
+    json_output: bool,
 ):
     """
     Generate a new Django REST Framework project.
@@ -156,15 +163,21 @@ def create_project(
     \b
     Examples:
       api-forger create-project myshop --type drf --auth jwt --swagger
+      api-forger create-project myshop --type modular-monolith --apps users,orders,payments --auth jwt --yes
       api-forger create-project platform --type microservices --services users,orders,payments
       api-forger create-project shop --apps users,products --models user_profile,product --deploy heroku
       api-forger create-project --interactive
     """
     # ── Banner ──
-    print_banner()
+    if not json_output:
+        print_banner()
 
     # ── Interactive mode ──
     if interactive or name is None:
+        if json_output:
+            click.echo(json.dumps({"status": "error", "error": "Project NAME is required with --json."}))
+            raise SystemExit(1)
+
         from api_forge.interactive import run_interactive_wizard
 
         wizard_config = run_interactive_wizard()
@@ -207,13 +220,13 @@ def create_project(
     # ── Sanitize project name ──
     from api_forge.utils.naming import sanitize_name
 
-    original_name = name
     sanitized = sanitize_name(name)
     if sanitized != name:
-        print_warning(
-            f"Project name '{name}' was sanitized to '{sanitized}' "
-            "(valid Python identifier required)."
-        )
+        if not json_output:
+            print_warning(
+                f"Project name '{name}' was sanitized to '{sanitized}' "
+                "(valid Python identifier required)."
+            )
         name = sanitized
 
     # ── Build config ──
@@ -241,32 +254,38 @@ def create_project(
 
     # ── Auto-corrections ──
     corrections = apply_auto_corrections(config)
-    for msg in corrections:
-        print_info(msg)
+    if not json_output:
+        for msg in corrections:
+            print_info(msg)
 
     # ── Validate ──
     try:
         result = validate_config(config)
 
         # Show warnings
-        for warning in result.warnings:
-            print_warning(warning)
+        if not json_output:
+            for warning in result.warnings:
+                print_warning(warning)
 
         # Abort on errors
         result.raise_if_invalid()
 
     except ValidationError as e:
-        print_error(e.message)
+        if json_output:
+            click.echo(json.dumps({"status": "error", "error": e.message}))
+        else:
+            print_error(e.message)
         raise SystemExit(1)
 
     # ── Display config ──
-    print_config_table(config.summary_dict())
-
-    if dry_run:
-        print_info("Dry run mode — no files will be created.\n")
+    if not json_output:
+        print_config_table(config.summary_dict())
+        if dry_run:
+            print_info("Dry run mode — no files will be created.\n")
 
     # ── Confirm ──
-    if not dry_run:
+    skip_confirm = dry_run or yes or json_output or not sys.stdin.isatty()
+    if not skip_confirm:
         console.print()
         if not click.confirm(
             click.style("  Proceed with generation?", fg="white", bold=True),
@@ -279,29 +298,57 @@ def create_project(
     try:
         from api_forge.generators import get_generator
 
-        generator = get_generator(config)
-        tracker = generator.generate()
+        with quiet_console(json_output):
+            generator = get_generator(config)
+            tracker = generator.generate()
+
+        relative_paths = tracker.get_relative_paths(config.project_dir)
+
+        if json_output:
+            payload = {
+                "status": "ok",
+                "project_name": config.name,
+                "project_dir": str(config.project_dir),
+                "architecture": config.type.value,
+                "total_files": tracker.total_files,
+                "files_created": relative_paths,
+                "warnings": result.warnings,
+                "corrections": corrections,
+                "dry_run": dry_run,
+            }
+            click.echo(json.dumps(payload, indent=2))
+            return
 
         # ── Summary ──
-        relative_paths = tracker.get_relative_paths(config.project_dir)
         print_file_tree(config.name, relative_paths)
         print_completion_message(config.name, tracker.total_files)
-        print_quickstart_panel(config.name, has_docker=config.docker)
+        req_file = "requirements/development.txt" if config.is_modular_monolith else "requirements.txt"
+        print_quickstart_panel(config.name, has_docker=config.docker, requirements_file=req_file)
 
     except Exception as e:
-        print_error(f"Generation failed: {e}")
-        if verbose:
-            console.print_exception()
+        if json_output:
+            click.echo(json.dumps({"status": "error", "error": str(e)}))
+        else:
+            print_error(f"Generation failed: {e}")
+            if verbose:
+                console.print_exception()
         raise SystemExit(1)
 
 
 # ── List Templates Command ───────────────────────────────────────
 
 @cli.command("list-templates")
-def list_templates():
+@click.option("--json", "json_output", is_flag=True, default=False, help="Output templates as JSON.")
+def list_templates(json_output: bool):
     """Show all available project templates and their descriptions."""
     from rich.table import Table
     from rich import box
+    from api_forge.sdk import list_templates as get_templates
+
+    templates = get_templates()
+    if json_output:
+        click.echo(json.dumps(templates, indent=2))
+        return
 
     print_banner()
 
@@ -317,16 +364,8 @@ def list_templates():
     table.add_column("Description", style="white", min_width=40)
     table.add_column("Best For", style="italic #6B7280", min_width=25)
 
-    templates = [
-        ("drf", "simple", "Flat app structure with basic files", "Small projects, MVPs"),
-        ("drf", "layered", "Separated concerns (services, selectors, views)", "Professional APIs, teams"),
-        ("drf", "feature-based", "Feature-organized modular structure", "Medium-large projects"),
-        ("microservices", "independent", "One Django project per service", "Large distributed systems"),
-        ("microservices", "monorepo", "All services in one repository", "Teams wanting shared code"),
-    ]
-
-    for t_type, t_name, t_desc, t_best in templates:
-        table.add_row(t_type, t_name, t_desc, t_best)
+    for item in templates:
+        table.add_row(item["type"], item["template"], item["description"], item["best_for"])
 
     console.print()
     console.print(table, justify="center")
@@ -336,11 +375,16 @@ def list_templates():
 # ── List Model Templates Command ─────────────────────────────────
 
 @cli.command("list-models")
-def list_models():
+@click.option("--json", "json_output", is_flag=True, default=False, help="Output model templates as JSON.")
+def list_models(json_output: bool):
     """Show all available pre-built model templates."""
     from rich.table import Table
     from rich import box
     from api_forge.features.model_templates import AVAILABLE_TEMPLATES
+
+    if json_output:
+        click.echo(json.dumps(AVAILABLE_TEMPLATES, indent=2))
+        return
 
     print_banner()
 
@@ -371,7 +415,7 @@ def list_models():
 # ── Add Feature Command ──────────────────────────────────────────
 
 @cli.command("add-feature")
-@click.argument("features", nargs=-1, required=True)
+@click.argument("features", nargs=-1, required=False)
 @click.option(
     "--project-dir", "-p",
     type=click.Path(exists=True, file_okay=False, dir_okay=True, resolve_path=True),
@@ -384,7 +428,8 @@ def list_models():
     default=None,
     help="Comma-separated model template names to add (e.g., --models user_profile,product).",
 )
-def add_feature(features: tuple[str, ...], project_dir: str, models: str | None):
+@click.option("--json", "json_output", is_flag=True, default=False, help="Output structured JSON result.")
+def add_feature(features: tuple[str, ...], project_dir: str, models: str | None, json_output: bool):
     """
     Add features to an existing API Forger project.
 
@@ -406,7 +451,7 @@ def add_feature(features: tuple[str, ...], project_dir: str, models: str | None)
     Examples:
       api-forger add-feature docker celery swagger
       api-forger add-feature deploy-heroku --project-dir ./myshop
-      api-forger add-feature docker --models user_profile,product
+      api-forger add-feature --models user_profile,product
     """
     from api_forge.features.injector import (
         FeatureInjector,
@@ -414,52 +459,71 @@ def add_feature(features: tuple[str, ...], project_dir: str, models: str | None)
         DEPLOY_FEATURES,
     )
 
-    print_banner()
+    if not features and not models:
+        if json_output:
+            click.echo(json.dumps({"status": "error", "error": "Provide at least one feature or --models."}))
+            raise SystemExit(1)
+        raise click.UsageError("Provide at least one feature name or --models.")
+
+    if not json_output:
+        print_banner()
 
     project_path = Path(project_dir)
     injector = FeatureInjector(project_path)
 
     # Validate project
     if not injector.detector.is_valid_project:
-        print_error(
-            f"'{project_path}' does not appear to be a Django project.\n"
-            "  Expected manage.py and config/ directory."
-        )
+        msg = f"'{project_path}' does not appear to be a Django project. Expected manage.py and config/ directory."
+        if json_output:
+            click.echo(json.dumps({"status": "error", "error": msg}))
+        else:
+            print_error(msg)
         raise SystemExit(1)
 
-    print_info(f"Detected project at: {project_path}")
-    info = injector.detector.info
-    if info["existing_apps"]:
-        print_info(f"Existing apps: {', '.join(info['existing_apps'])}")
-    console.print()
+    if not json_output:
+        print_info(f"Detected project at: {project_path}")
+        info = injector.detector.info
+        if info["existing_apps"]:
+            print_info(f"Existing apps: {', '.join(info['existing_apps'])}")
+        console.print()
 
     # Process each feature
     applied = 0
-    for feature_name in features:
-        feature_name = feature_name.lower().strip()
+    with quiet_console(json_output):
+        for feature_name in features:
+            feature_name = feature_name.lower().strip()
 
-        if feature_name in INJECTABLE_FEATURES:
-            method_name = INJECTABLE_FEATURES[feature_name]["method"]
-            method = getattr(injector, method_name)
-            if method():
+            if feature_name in INJECTABLE_FEATURES:
+                method_name = INJECTABLE_FEATURES[feature_name]["method"]
+                method = getattr(injector, method_name)
+                if method():
+                    applied += 1
+
+            elif feature_name in DEPLOY_FEATURES:
+                platform = DEPLOY_FEATURES[feature_name]
+                if injector.add_deployment(platform):
+                    applied += 1
+
+            elif not json_output:
+                print_warning(
+                    f"Unknown feature: '{feature_name}'. "
+                    f"Available: {', '.join(list(INJECTABLE_FEATURES) + list(DEPLOY_FEATURES))}"
+                )
+
+        # Model templates
+        if models:
+            template_names = [m.strip() for m in models.split(",") if m.strip()]
+            if injector.add_model_templates(template_names):
                 applied += 1
 
-        elif feature_name in DEPLOY_FEATURES:
-            platform = DEPLOY_FEATURES[feature_name]
-            if injector.add_deployment(platform):
-                applied += 1
-
-        else:
-            print_warning(
-                f"Unknown feature: '{feature_name}'. "
-                f"Available: {', '.join(list(INJECTABLE_FEATURES) + list(DEPLOY_FEATURES))}"
-            )
-
-    # Model templates
-    if models:
-        template_names = [m.strip() for m in models.split(",") if m.strip()]
-        if injector.add_model_templates(template_names):
-            applied += 1
+    if json_output:
+        click.echo(json.dumps({
+            "status": "ok",
+            "project_dir": str(project_path),
+            "applied": applied,
+            "changes": injector.changes,
+        }, indent=2))
+        return
 
     # Summary
     console.print()
@@ -519,6 +583,30 @@ def list_plugins():
     console.print()
     console.print(table, justify="center")
     console.print()
+
+
+# ── Install Agent Skill Command ──────────────────────────────────
+
+@cli.command("install-skill")
+@click.option(
+    "--target",
+    type=click.Path(file_okay=False, dir_okay=True, resolve_path=True),
+    default=None,
+    help="Target skills root directory (defaults to ~/.gemini/config/skills).",
+)
+def install_skill(target: str | None):
+    """Install the bundled api-forger AI agent skill globally on this PC."""
+    source = Path(__file__).resolve().parent / "skills" / "api-forger" / "SKILL.md"
+    if not source.is_file():
+        print_error(f"Bundled skill not found at {source}")
+        raise SystemExit(1)
+
+    skills_root = Path(target) if target else (Path.home() / ".gemini" / "config" / "skills")
+    dest_dir = skills_root / "api-forger"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_file = dest_dir / "SKILL.md"
+    shutil.copy2(source, dest_file)
+    print_success(f"Installed api-forger agent skill to: {dest_file}")
 
 
 # ── Entry Point ──────────────────────────────────────────────────

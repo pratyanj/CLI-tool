@@ -7,6 +7,8 @@ banners, progress indicators, panels, and styled messages.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -16,6 +18,18 @@ from rich import box
 
 # Global console instance
 console = Console()
+
+
+@contextmanager
+def quiet_console(enabled: bool = True):
+    """Temporarily silence Rich console output (for Python SDK / --json mode)."""
+    prev = console.quiet
+    if enabled:
+        console.quiet = True
+    try:
+        yield
+    finally:
+        console.quiet = prev
 
 # ── Brand Colors ─────────────────────────────────────────────────
 BRAND_PRIMARY = "#7C3AED"       # Purple
@@ -162,7 +176,7 @@ def _get_file_icon(filename: str) -> str:
     return icons.get(ext, "📄")
 
 
-def print_quickstart_panel(project_name: str, has_docker: bool = False):
+def print_quickstart_panel(project_name: str, has_docker: bool = False, requirements_file: str = "requirements.txt"):
     """
     Print a quick start guide panel after generation.
     """
@@ -170,7 +184,7 @@ def print_quickstart_panel(project_name: str, has_docker: bool = False):
         f"[bold]cd[/] {project_name}",
         "[bold]python[/] -m venv venv",
         "[bold]venv\\Scripts\\activate[/]    [dim]# Windows[/]",
-        "[bold]pip install[/] -r requirements.txt",
+        f"[bold]pip install[/] -r {requirements_file}",
         "[bold]python[/] manage.py migrate",
         "[bold]python[/] manage.py runserver",
     ]

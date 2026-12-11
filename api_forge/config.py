@@ -18,6 +18,7 @@ class ArchitectureType(str, Enum):
     """Supported architecture types."""
 
     DRF = "drf"
+    MODULAR_MONOLITH = "modular-monolith"
     MICROSERVICES = "microservices"
 
 
@@ -119,6 +120,10 @@ class ProjectConfig:
         return self.type == ArchitectureType.DRF
 
     @property
+    def is_modular_monolith(self) -> bool:
+        return self.type == ArchitectureType.MODULAR_MONOLITH
+
+    @property
     def uses_postgres(self) -> bool:
         return self.database == DatabaseType.POSTGRES
 
@@ -188,6 +193,33 @@ class ProjectConfig:
             packages.append("dj-database-url>=2.1.0")
 
         return sorted(set(packages))
+
+    def get_split_requirements(self) -> dict[str, list[str]]:
+        """
+        Return environment-split requirement lists for modular monolith projects:
+        base, development, and production.
+        """
+        base = [
+            pkg
+            for pkg in self.get_requirements()
+            if not pkg.startswith(("gunicorn", "whitenoise"))
+        ]
+        development = [
+            "-r base.txt",
+            "pytest>=8.0.0",
+            "pytest-django>=4.8.0",
+            "ruff>=0.4.0",
+        ]
+        production = [
+            "-r base.txt",
+            "gunicorn>=22.0.0",
+            "whitenoise>=6.5.0",
+        ]
+        return {
+            "base": base,
+            "development": development,
+            "production": production,
+        }
 
     def summary_dict(self) -> dict:
         """Return a dictionary summary for display purposes."""

@@ -1,3 +1,5 @@
+LICENSE
+MANIFEST.in
 README.md
 pyproject.toml
 api_forge/__init__.py
@@ -6,6 +8,7 @@ api_forge/cli.py
 api_forge/config.py
 api_forge/interactive.py
 api_forge/plugins.py
+api_forge/sdk.py
 api_forge/validators.py
 api_forge/features/__init__.py
 api_forge/features/deployment.py
@@ -14,6 +17,7 @@ api_forge/features/makefile.py
 api_forge/features/model_templates.py
 api_forge/generators/__init__.py
 api_forge/generators/base.py
+api_forge/generators/modular_monolith.py
 api_forge/generators/drf/__init__.py
 api_forge/generators/drf/feature_based.py
 api_forge/generators/drf/layered.py
@@ -21,6 +25,8 @@ api_forge/generators/drf/simple.py
 api_forge/generators/microservices/__init__.py
 api_forge/generators/microservices/independent.py
 api_forge/generators/microservices/monorepo.py
+api_forge/skills/api-forger/SKILL.md
+api_forge/templates/README.md
 api_forge/utils/__init__.py
 api_forge/utils/console.py
 api_forge/utils/file_ops.py
@@ -33,6 +39,8 @@ api_forger.egg-info/requires.txt
 api_forger.egg-info/top_level.txt
 tests/test_add_feature.py
 tests/test_cli.py
+tests/test_modular_monolith.py
 tests/test_naming.py
 tests/test_phase4.py
+tests/test_sdk_and_global_cli.py
 tests/test_validators.py

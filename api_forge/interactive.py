@@ -59,8 +59,8 @@ def run_interactive_wizard() -> dict:
         config["services"] = None
         config["monorepo"] = False
 
-    # ── Step 5: Custom Apps (DRF only) ──
-    if config["arch_type"] == "drf":
+    # ── Step 5: Custom Apps (DRF & Modular Monolith) ──
+    if config["arch_type"] in ("drf", "modular-monolith"):
         config["apps"] = _ask_custom_apps()
     else:
         config["apps"] = None
@@ -135,13 +135,14 @@ def _ask_architecture() -> str:
     """Ask which architecture type to use."""
     console.print()
     console.print(f"  [{BRAND_DIM}]Architecture types:[/]")
-    console.print(f"    [{BRAND_SECONDARY}]drf[/]            Standard Django REST Framework project")
-    console.print(f"    [{BRAND_SECONDARY}]microservices[/]  Multiple independent Django services")
+    console.print(f"    [{BRAND_SECONDARY}]drf[/]               Standard Django REST Framework project")
+    console.print(f"    [{BRAND_SECONDARY}]modular-monolith[/]  Domain modules + shared/ + infrastructure/ + split reqs")
+    console.print(f"    [{BRAND_SECONDARY}]microservices[/]     Multiple independent Django services")
     console.print()
 
     return Prompt.ask(
         _styled_prompt("Architecture type", 2),
-        choices=["drf", "microservices"],
+        choices=["drf", "modular-monolith", "microservices"],
         default="drf",
         console=console,
     )

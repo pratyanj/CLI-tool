@@ -11,6 +11,7 @@ from api_forge.utils.naming import (
     to_app_label,
     to_class_name,
     pluralize,
+    singularize,
 )
 
 
@@ -93,3 +94,20 @@ class TestPluralize:
 
     def test_ending_ay(self):
         assert pluralize("day") == "days"
+
+
+class TestSingularize:
+    def test_regular(self):
+        assert singularize("users") == "user"
+        assert singularize("orders") == "order"
+
+    def test_ies(self):
+        assert singularize("categories") == "category"
+
+    def test_es_endings(self):
+        assert singularize("addresses") == "address"
+        assert singularize("statuses") == "status"
+
+    def test_non_plural(self):
+        assert singularize("authentication") == "authentication"
+        assert singularize("core") == "core"

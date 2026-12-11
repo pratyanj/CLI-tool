@@ -32,6 +32,10 @@ def get_generator(config: ProjectConfig) -> BaseGenerator:
             case _:
                 raise ValueError(f"Unsupported DRF template style: {config.template}")
 
+    elif config.type == ArchitectureType.MODULAR_MONOLITH:
+        from api_forge.generators.modular_monolith import ModularMonolithGenerator
+        return ModularMonolithGenerator(config)
+
     elif config.type == ArchitectureType.MICROSERVICES:
         if config.monorepo:
             from api_forge.generators.microservices.monorepo import MonorepoGenerator

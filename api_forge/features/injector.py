@@ -48,10 +48,12 @@ class ProjectDetector:
         """Scan the project directory for key files and structure."""
         d = self.project_dir
 
+        has_split_reqs = (d / "requirements" / "base.txt").is_file()
         info = {
             "is_valid": False,
             "has_manage_py": (d / "manage.py").exists(),
-            "has_requirements": (d / "requirements.txt").exists(),
+            "has_requirements": (d / "requirements.txt").exists() or has_split_reqs,
+            "has_split_requirements": has_split_reqs,
             "has_config_dir": (d / "config").is_dir(),
             "has_apps_dir": (d / "apps").is_dir(),
             "has_settings_split": (d / "config" / "settings").is_dir(),
@@ -65,12 +67,18 @@ class ProjectDetector:
             "deploy_platform": "none",
         }
 
-        # Check requirements.txt for installed packages
+        # Check requirements.txt or requirements/*.txt for installed packages
         if info["has_requirements"]:
-            req_content = (d / "requirements.txt").read_text(encoding="utf-8")
-            info["has_celery"] = "celery" in req_content.lower()
-            info["has_swagger"] = "drf-spectacular" in req_content.lower()
-            info["has_redis"] = "redis" in req_content.lower()
+            req_parts = []
+            if (d / "requirements.txt").is_file():
+                req_parts.append((d / "requirements.txt").read_text(encoding="utf-8"))
+            if has_split_reqs:
+                for p in (d / "requirements").glob("*.txt"):
+                    req_parts.append(p.read_text(encoding="utf-8"))
+            req_content = "\n".join(req_parts).lower()
+            info["has_celery"] = "celery" in req_content
+            info["has_swagger"] = "drf-spectacular" in req_content
+            info["has_redis"] = "redis" in req_content
 
         # Detect existing apps
         if info["has_apps_dir"]:
@@ -128,10 +136,18 @@ class FeatureInjector:
 
     # ── Requirements helpers ─────────────────────────────────────
 
-    def _add_to_requirements(self, packages: list[str]):
-        """Append packages to requirements.txt if not already present."""
+    def _resolve_requirements_file(self) -> Path | None:
+        """Locate requirements.txt or requirements/base.txt."""
         req_file = self.project_dir / "requirements.txt"
-        if not req_file.exists():
+        if req_file.exists():
+            return req_file
+        split_base = self.project_dir / "requirements" / "base.txt"
+        return split_base if split_base.exists() else None
+
+    def _add_to_requirements(self, packages: list[str]):
+        """Append packages to requirements.txt (or requirements/base.txt) if not already present."""
+        req_file = self._resolve_requirements_file()
+        if req_file is None:
             return
 
         existing = req_file.read_text(encoding="utf-8")
@@ -147,7 +163,7 @@ class FeatureInjector:
                 f.write("\n# Added by api-forger add-feature\n")
                 f.write("\n".join(additions) + "\n")
             self.tracker.add_file(str(req_file))
-            self._log_change(f"Added to requirements.txt: {', '.join(additions)}")
+            self._log_change(f"Added to {req_file.name}: {', '.join(additions)}")
 
     def _add_to_installed_apps(self, app_labels: list[str]):
         """Add app labels to INSTALLED_APPS in base settings."""
@@ -187,13 +203,20 @@ class FeatureInjector:
 
         project_name = self.project_dir.name
 
+        if self.detector.info.get("has_split_requirements"):
+            req_copy = "COPY requirements/ ./requirements/"
+            req_install = "requirements/production.txt"
+        else:
+            req_copy = "COPY requirements.txt ."
+            req_install = "requirements.txt"
+
         # Dockerfile
         dockerfile = f"""# Multi-stage build
 FROM python:3.12-slim as builder
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+{req_copy}
+RUN pip install --no-cache-dir -r {req_install}
 
 FROM python:3.12-slim
 WORKDIR /app
@@ -254,7 +277,7 @@ Celery application configuration.
 import os
 from celery import Celery
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.local")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
 app = Celery("config")
 app.config_from_object("django.conf:settings", namespace="CELERY")
@@ -320,6 +343,16 @@ urlpatterns += [
             return False
 
         project_name = self.project_dir.name
+        req_install = (
+            "requirements/development.txt"
+            if self.detector.info.get("has_split_requirements")
+            else "requirements.txt"
+        )
+        django_env = (
+            "test"
+            if (self.project_dir / "config" / "settings" / "test.py").exists()
+            else "local"
+        )
         workflow = f"""name: CI
 
 on:
@@ -346,12 +379,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r {req_install}
 
       - name: Run tests
         run: python manage.py test --verbosity=2
         env:
-          DJANGO_ENV: local
+          DJANGO_ENV: {django_env}
           SECRET_KEY: test-secret-key-for-ci
 """
         create_file(
@@ -386,9 +419,16 @@ jobs:
 
         from api_forge.features.deployment import DeploymentGenerator
 
+        from api_forge.config import ArchitectureType
+        arch = (
+            ArchitectureType.MODULAR_MONOLITH
+            if self.detector.info.get("has_split_requirements")
+            else ArchitectureType.DRF
+        )
         # Build a minimal config to drive the generator
         config = ProjectConfig(
             name=self.project_dir.name,
+            type=arch,
             deploy=platform,
             docker=self.detector.info["has_docker"],
             celery=self.detector.info["has_celery"],
@@ -410,8 +450,15 @@ jobs:
 
         from api_forge.features.makefile import MakefileGenerator
 
+        from api_forge.config import ArchitectureType
+        arch = (
+            ArchitectureType.MODULAR_MONOLITH
+            if self.detector.info.get("has_split_requirements")
+            else ArchitectureType.DRF
+        )
         config = ProjectConfig(
             name=self.project_dir.name,
+            type=arch,
             docker=self.detector.info["has_docker"],
             celery=self.detector.info["has_celery"],
             swagger=self.detector.info["has_swagger"],

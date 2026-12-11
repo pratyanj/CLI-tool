@@ -268,6 +268,12 @@ def validate_config(config: ProjectConfig) -> ValidationResult:
             "Each service uses the layered structure by default."
         )
 
+    if config.is_modular_monolith and config.template.value != "layered":
+        result.add_warning(
+            f"--template '{config.template.value}' is ignored for modular-monolith. "
+            "Modular monolith uses its dedicated domain/shared/infrastructure layout."
+        )
+
     # ── Celery requires a broker ──
     if config.celery and not config.redis:
         result.add_warning(

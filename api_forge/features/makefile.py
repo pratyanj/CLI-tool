@@ -71,9 +71,10 @@ MANAGE = $(PYTHON) manage.py"""
 \t@echo \""""
 
     def _install_target(self) -> str:
-        return """install: ## Install project dependencies
+        req_file = "requirements/development.txt" if self.config.is_modular_monolith else "requirements.txt"
+        return f"""install: ## Install project dependencies
 \t$(PYTHON) -m pip install --upgrade pip
-\tpip install -r requirements.txt
+\tpip install -r {req_file}
 \t@echo "\\n✓ Dependencies installed successfully" """
 
     def _run_target(self) -> str:
@@ -95,12 +96,13 @@ reset-db: ## Reset the database (WARNING: destructive!)
 \t@echo "\\n✓ Database flushed" """
 
     def _test_target(self) -> str:
-        return """test: ## Run the test suite
-\t$(MANAGE) test --verbosity=2
+        env_prefix = "DJANGO_ENV=test " if self.config.is_modular_monolith else ""
+        return f"""test: ## Run the test suite
+\t{env_prefix}$(MANAGE) test --verbosity=2
 
 test-coverage: ## Run tests with coverage report
 \tpip install coverage
-\tcoverage run --source='.' $(MANAGE) test
+\t{env_prefix}coverage run --source='.' $(MANAGE) test
 \tcoverage report -m
 \tcoverage html
 \t@echo "\\nHTML coverage report: htmlcov/index.html" """

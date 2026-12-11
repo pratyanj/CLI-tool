@@ -1041,6 +1041,13 @@ This project is proprietary. All rights reserved.
 
     def _generate_docker(self):
         """Generate Dockerfile and docker-compose.yml."""
+        if self.config.is_modular_monolith:
+            req_copy = "COPY requirements/ ./requirements/"
+            req_install = "requirements/production.txt"
+        else:
+            req_copy = "COPY requirements.txt ."
+            req_install = "requirements.txt"
+
         dockerfile = f"""# ── Stage 1: Build ─────────────────────────────────────────
 FROM python:3.12-slim as builder
 
@@ -1050,8 +1057,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \\
     build-essential \\
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+{req_copy}
+RUN pip install --no-cache-dir --prefix=/install -r {req_install}
 
 
 # ── Stage 2: Runtime ──────────────────────────────────────
@@ -1192,18 +1199,24 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r {self._ci_requirements_file()}
 
       - name: Run tests
         run: python manage.py test
         env:
-          DJANGO_ENV: local
+          DJANGO_ENV: {self._ci_django_env()}
           SECRET_KEY: test-secret-key-for-ci
 """
         create_file(
             self.project_root / ".github" / "workflows" / "ci.yml", content,
             tracker=self.tracker, dry_run=self.config.dry_run, verbose=self.config.verbose,
         )
+
+    def _ci_requirements_file(self) -> str:
+        return "requirements/development.txt" if self.config.is_modular_monolith else "requirements.txt"
+
+    def _ci_django_env(self) -> str:
+        return "test" if self.config.is_modular_monolith else "local"
 
     # ── Helpers ──────────────────────────────────────────────────
 
